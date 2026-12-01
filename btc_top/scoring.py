@@ -129,6 +129,14 @@ def build_indicators(raw: dict[str, pd.DataFrame]) -> pd.DataFrame:
     # 2026-10 驗證：三次底部 1.01–1.24 倍、假底部 ≥1.42 倍；加入冷度後分辨力略降（與 MVRV 相關 0.67），因此只作參考。
     ind["delta_price"] = (rc - mc.expanding().mean()) / cm["SplyCur"]
     ind["delta_ratio"] = cm["PriceUSD"] / ind["delta_price"]
+    # 底部參考（不計分）：CVDD =（每日銷毀幣天數 × 當天收盤，從 2009 年起累加）÷（創世區塊起的天數 × 6,000,000），Bitview 資料。
+    # 2026-12 驗證：三次底部價格是 CVDD 的 1.14／1.09／1.05 倍、假底部 ≥ 1.35 倍；加入冷度後分辨力沒有變好（與 MVRV 相關 0.81），因此只作參考。
+    if len(raw.get("bitview", [])):
+        bv = raw["bitview"]
+        vdd = (bv["cdd"] * bv["bv_price"]).cumsum()
+        days = pd.Series((bv.index - pd.Timestamp("2009-01-03")).days, index=bv.index).clip(lower=1)
+        ind["cvdd"] = (vdd / (days * 6_000_000)).reindex(idx).ffill(limit=5)
+        ind["cvdd_ratio"] = cm["PriceUSD"] / ind["cvdd"]
     # 底部用：Power Law = 價格 ÷ 冪律趨勢價（log 價格對 log 天數的直線；每天只用當天以前的資料擬合，無前視）
     ind["powerlaw"] = powerlaw_ratio(cm["PriceUSD"])
 

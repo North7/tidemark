@@ -88,6 +88,7 @@ def fetch_all(today: pd.Timestamp):
         "basis": [lambda: sources.basis_binance(since("basis")), sources.basis_okx],
         "coinbase_premium": [lambda: sources.coinbase_premium(30 if len(cb_old) else 1500)],
         "etf": [sources.etf_tftc, sources.etf_farside],
+        "bitview": [sources.bitview_cdd],
         "ohlc": [lambda: sources.ohlc_bitstamp(since("ohlc", 5)),
                  lambda: sources.ohlc_coinbase(30 if len(load_raw("ohlc")) else 2000)],
     }
@@ -142,6 +143,27 @@ def window(center: pd.Timestamp) -> dict:
     d = lambda n: str((center + pd.Timedelta(days=n)).date())
     return {"center": d(0), "full_from": d(-TIMING_FLAT), "full_to": d(TIMING_FLAT),
             "from": d(-TIMING_FLAT - TIMING_RAMP), "to": d(TIMING_FLAT + TIMING_RAMP)}
+
+
+def build_references(ind, bottoms) -> dict:
+    """冷度頁估值組的參考卡（不計分）：價格相對某條「底部線」的倍數。level 為那條線今天的價格。"""
+    refs = {"ref_delta": ("delta_ratio", "delta_price", "Delta Price", "Delta Price 倍數（價格 ÷ Delta Price）",
+                          "Delta Price =（實現市值 − 平均市值）÷ 流通量。過去三次週期底部價格都落在 Delta Price 的 1.0–1.25 倍，"
+                          "假底部都在 1.4 倍以上。2026-10 驗證後只作參考、不計入冷度（與 MVRV 高度相關，加入後分辨力略降）。"),
+            "ref_cvdd": ("cvdd_ratio", "cvdd", "CVDD", "CVDD 倍數（價格 ÷ CVDD）",
+                         "CVDD（累計價值幣天銷毀）＝每天被花掉的幣「放了幾天」× 當天價格，從 2009 年累加，再除以創世區塊至今的天數 × 600 萬，"
+                         "可看成長期持有者賣出的平均價值所墊出的地板。過去三次週期底部價格是 CVDD 的 1.05–1.14 倍，假底部都在 1.35 倍以上；"
+                         "地板不靠擬合，但每輪都墊高。2026-12 驗證後只作參考、不計入冷度（與 MVRV 相關 0.81，加入後分辨力沒有變好）。資料：Bitview。")}
+    out = {}
+    for key, (col, lvl, lvl_name, label, desc) in refs.items():
+        if col not in ind or ind[col].dropna().empty:
+            continue   # 資料源還沒有資料（例如 Bitview 第一次抓取失敗）時不顯示這張卡
+        out[key] = {"label": label, "unit": "x", "scored": False, "value": r(ind[col].ffill().iloc[-1]),
+                    "level": r(ind[lvl].ffill().iloc[-1], 0), "level_name": lvl_name,
+                    "past_bottoms": {str(d.date()): r(ind.loc[d, col], 3) for d in bottoms}, "description": desc}
+        if key == "ref_delta":
+            out[key]["delta_price"] = out[key]["level"]   # 舊欄位，保留相容
+    return out
 
 
 def build_bottom(ind, hist, cold_sc, cold_grp, cold_meta, ribbon_min90, btim, binfo, tim, tops, bottoms, last):
@@ -222,12 +244,7 @@ def build_bottom(ind, hist, cold_sc, cold_grp, cold_meta, ribbon_min90, btim, bi
         "groups": {COLD_GROUP_LABEL[g]: {"score": r(cold_grp[g].ffill().iloc[-1], 1), "weight": w}
                    for g, w in COLD_WEIGHTS.items()},
         "indicators": comps,
-        "references": {"ref_delta": {
-            "label": "Delta Price 倍數（價格 ÷ Delta Price）", "unit": "x", "scored": False,
-            "value": r(ind["delta_ratio"].ffill().iloc[-1]), "delta_price": r(ind["delta_price"].ffill().iloc[-1], 0),
-            "past_bottoms": {str(d.date()): r(ind.loc[d, "delta_ratio"], 3) for d in bottoms},
-            "description": "Delta Price =（實現市值 − 平均市值）÷ 流通量。過去三次週期底部價格都落在 Delta Price 的 1.0–1.25 倍，"
-                           "假底部都在 1.4 倍以上。2026-10 驗證後只作參考、不計入冷度（與 MVRV 高度相關，加入後分辨力略降）。"}},
+        "references": build_references(ind, bottoms),
         "timing": {"score": r(b["timing"], 1), "score_top": r(b["timing_top"], 1), "score_halving": r(b["timing_halving"], 1),
                    "days_since_top": int(b["days_since_top"]), "days_since_halving": int(b["days_since_halving"]),
                    "last_top": str(last_top.date()), "last_halving": str(last_h.date()),

@@ -281,3 +281,21 @@ def _ohlc_frame(rows) -> pd.DataFrame:
     df["date"] = pd.to_datetime(df["ts"], unit="s").dt.normalize()
     df = df.drop(columns="ts").set_index("date").astype(float).sort_index()
     return df[~df.index.duplicated(keep="last")]
+
+
+# ---------- Bitview（Bitcoin Research Kit 公開 API，MIT 開源、免帳號；2009 起完整日線、晚約 1 天） ----------
+# 2026-12 加入：每日銷毀幣天數（CDD）與收盤價，用來算 CVDD（冷度頁的參考卡，不計分）。
+# day1 序列的第 0 筆是 2009-01-01；整段一次抓回（各約 100 KB）。
+BITVIEW = "https://bitview.space/api/series/{}/day1"
+
+
+def bitview_cdd() -> pd.DataFrame:
+    s = {}
+    for col, name in (("cdd", "coindays_destroyed_sum_24h"), ("bv_price", "price_close")):
+        d = _get(BITVIEW.format(name), {"start": 0})
+        s[col] = pd.Series(d["data"], index=pd.date_range("2009-01-01", periods=len(d["data"]), name="date"), dtype=float)
+    df = pd.DataFrame(s)
+    df = df[df["bv_price"] > 0].dropna()
+    if len(df) < 5000:
+        raise RuntimeError(f"Bitview 只回傳 {len(df)} 天，格式可能改了")
+    return df

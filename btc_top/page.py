@@ -58,6 +58,7 @@ IND_EN = {
     "cold_puell": ("Puell Multiple", "Miner revenue vs its one-year average. Past bottoms: 0.31, 0.39, 0.48. Structurally lower miner revenue after the 2024 halving may make this read colder."),
     "cold_ribbon": ("Hash Ribbons (deepest in 90d)", "Hashrate 30d avg falling below 60d avg means miners are capitulating — common around bottoms, but also after halvings and policy shocks, so it is only supporting evidence."),
     "cold_ahr999": ("AHR999", "Price relative to its 200-day geometric mean and a long-term exponential growth curve. Past bottoms: 0.23, 0.27, 0.26; 1.2 is the customary DCA line (neutral)."),
+    "ref_cvdd": ("CVDD multiple (price ÷ CVDD)", "CVDD (cumulative value-days destroyed) = each day’s coin-days destroyed (how long spent coins had sat) × that day’s price, summed since 2009, divided by days since the genesis block × 6 million. Think of it as a floor built from what long-held coins were sold for. At the last three cycle bottoms price was 1.05–1.14× CVDD; false bottoms were all above 1.35×. The floor needs no fitting, but it rises every cycle. After validation in December 2026 it is shown for reference only and not scored (correlates 0.81 with MVRV; adding it did not improve the separation of real and false bottoms). Data: Bitview."),
     "ref_delta": ("Delta Price multiple (price ÷ Delta Price)", "Delta Price = (realized cap − average cap) ÷ supply. At the last three cycle bottoms price sat at 1.0–1.25× Delta Price; false bottoms were all above 1.4×. After validation in October 2026 it is shown for reference only and not scored (highly correlated with MVRV; adding it slightly weakened the separation of real and false bottoms)."),
     "cold_powerlaw": ("Power Law (price ÷ power-law trend)", "Bitcoin's long-run price has grown along a power law (log price vs. log days is close to a straight line); the trend line is fitted each day using only data up to that day. 1.0x = trend price (neutral); past bottoms: 0.24x, 0.48x, 0.36x. Highly correlated with AHR999, so the two are averaged within one group rather than double-counted. Used for bottoms only: top multiples fall fast each cycle (8.5→6.6→2.3→1.1), and the 2021-04 and 2024-03 mid-cycle highs were as high as the real tops."),
 }
@@ -192,6 +193,7 @@ def _series(hist: pd.DataFrame, ind: pd.DataFrame, defs: dict) -> dict:
         if col in hist:
             cols[k] = hist[col]
     cols["v_ref_delta"] = ind["delta_ratio"].reindex(hist.index) if "delta_ratio" in ind else None
+    cols["v_ref_cvdd"] = ind["cvdd_ratio"].reindex(hist.index) if "cvdd_ratio" in ind else None
     cols["v_days_since_halving"] = hist["days_since_halving"]
     cols["v_days_since_low"] = hist["days_since_low"]
     df = pd.DataFrame(cols).dropna(subset=["p"])
@@ -487,11 +489,11 @@ The weekly Supertrend (ATR 10 × 3, from Bitstamp daily candles, completed weeks
 
 
 # 外部參考（2026-10 加入）：沒有免費、可公開再散布的完整歷史，所以不計分；只放連結與本站自己寫的說明，不轉貼對方圖表或數值
-REF_STATUS = {"unverified": "⟪無法驗證|Not verifiable⟫", "rejected": "⟪已實測・未採用|Tested · not adopted⟫", "watch": "⟪僅供觀察|Watch only⟫"}
+REF_STATUS = {"untested": "⟪尚未實測|Not yet tested⟫", "unverified": "⟪無法驗證|Not verifiable⟫", "rejected": "⟪已實測・未採用|Tested · not adopted⟫", "watch": "⟪僅供觀察|Watch only⟫"}
 REF_ACCESS = {"free": "⟪免費可看|Free to view⟫", "partial": "⟪部分免費|Partly free⟫", "paid": "⟪需付費|Paid⟫"}
 REFS = [
-    ("⟪持有者行為|Holder behavior⟫", "⟪長期／短期持有者的成本與盈虧。沒有免費、可公開使用的完整歷史數據（免費 API 最多只有近 4 年），所以不計分。|Cost basis and profit/loss of long- and short-term holders. There is no free, republishable full history (free APIs cover about 4 years at most), so they aren’t scored.⟫", [
-        ("⟪短期持有者成本價・STH-MVRV|STH cost basis · STH-MVRV⟫", "unverified", "free",
+    ("⟪持有者行為|Holder behavior⟫", "⟪長期／短期持有者的成本、盈虧與供給。2026-11、12 用 CheckOnChain 與 Bitview（開源、2009 年起的完整歷史）實測：沒有一個能把真正的週期頂部排在中段高點之上；分得出底部的，又和本站已計分的 MVRV 高度重複，所以不計分。|Cost basis, profit/loss and supply of long- and short-term holders. In November–December 2026 we tested them on full history from CheckOnChain and Bitview (open source, back to 2009): none ranks real cycle tops above mid-cycle highs, and the ones that separate bottoms largely repeat the MVRV we already score — so they aren’t scored.⟫", [
+        ("⟪短期持有者成本價・STH-MVRV|STH cost basis · STH-MVRV⟫", "untested", "free",
          [("CheckOnChain", "https://charts.checkonchain.com/btconchain/unrealised/mvrv_sth/mvrv_sth_light.html"),
           ("BGeometrics", "https://charts.bgeometrics.com/sth_realized_price.html")],
          "⟪短期持有者（持幣 155 天內）的平均買入價。價格在它之上代表近期買家整體獲利，牛市回調常在這附近止跌；跌破代表近期買家整體虧損。STH-MVRV ＝ 價格 ÷ 這條成本線，STH-NUPL ＝ 1 − 1 ÷ STH-MVRV（小於 0 即跌破成本）。|The average purchase price of short-term holders (coins held under 155 days). Above it, recent buyers are in profit and bull-market pullbacks often stall nearby; below it, they are underwater. STH-MVRV = price ÷ this cost basis, and STH-NUPL = 1 − 1 ÷ STH-MVRV (below 0 means below cost).⟫",
@@ -500,25 +502,25 @@ REFS = [
          [("CheckOnChain", "https://charts.checkonchain.com/btconchain/pricing/pricing_costbasisoriginals/pricing_costbasisoriginals_light.html")],
          "⟪真實平均成本（TMMP）只計算仍在流動的幣的平均成本。短期持有者成本由下往上穿越它，常被解讀為「牛市確立」：近期買家願意用高於市場平均的價格進場；跌破則被解讀為熊市確立。|The True Market Mean (TMMP) is the average cost of coins still in active circulation. When the short-term holder cost basis crosses above it, this is often read as “bull market confirmed”: recent buyers are paying above the market average; a cross below is read as a confirmed bear market.⟫",
          "⟪本站 2026-10 用 CheckOnChain 的歷史數據實測：過去三次上穿都在週期底部後 190–490 天、價格已比底部高 135–239%，都晚於週線 Supertrend 轉多；比值與 MVRV Z-score 相關 0.85；2016-05、2020-04 曾來回穿越；事件只有 5 次。屬於確認型訊號，不適合抓買點。|We tested it in October 2026 with CheckOnChain’s history: the last three crosses above came 190–490 days after the cycle bottom, with price already 135–239% above it — always later than the weekly Supertrend turning up; the ratio correlates 0.85 with MVRV Z-score; it whipsawed in May 2016 and April 2020; there are only 5 events. A confirmation signal, not an entry signal.⟫"),
-        ("⟪依持有者分組的 NUPL|NUPL by cohort⟫", "unverified", "free",
+        ("⟪依持有者分組的 NUPL|NUPL by cohort⟫", "rejected", "free",
          [("CheckOnChain", "https://charts.checkonchain.com/btconchain/unrealised/nupl_bycohort/nupl_bycohort_light.html")],
          "⟪把本站冷度用的 NUPL（全市場未實現盈虧）拆成長期與短期持有者。長期持有者的帳面獲利在週期頂部附近最大，在熊市底部縮到最小。|Splits the market-wide NUPL used in our coldness score into long- and short-term holders. Long-term holders’ paper profit peaks near cycle tops and shrinks to its smallest near bear-market bottoms.⟫",
-         "⟪和本站已計分的 NUPL、MVRV 高度相關，不是獨立的新證據。|Highly correlated with the NUPL and MVRV we already score — not independent evidence.⟫"),
-        ("⟪長期／短期持有者供給|Long- / short-term holder supply⟫", "unverified", "free",
+         "⟪本站 2026-11 用 2009 年起的完整歷史實測長期持有者這一組：頂部分不出中段高點（同一輪真頂部較高只有 1/3）；底部分得開，但與 MVRV 相關 0.95，不是獨立的新證據。|Tested in November 2026 on full history since 2009 (the long-term holder version): it can’t tell tops from mid-cycle highs (the real top was higher in only 1 of 3 cycles); it separates bottoms but correlates 0.95 with MVRV, so it isn’t independent evidence.⟫"),
+        ("⟪長期／短期持有者供給|Long- / short-term holder supply⟫", "rejected", "free",
          [("CheckOnChain", "https://charts.checkonchain.com/btconchain/supply/breakdown_lthsth_1/breakdown_lthsth_1_light.html")],
          "⟪長期持有者手上的幣在牛市後段減少（老幣賣給新買家），熊市中增加（重新累積）。|Coins held by long-term holders fall in the late bull market (old coins sold to new buyers) and rise during bear markets (re-accumulation).⟫",
-         "⟪轉折通常要幾個月後才看得出來；變化也受 155 天的分界影響。|Turns usually become clear only months later, and the 155-day cutoff shapes the curve.⟫"),
-        ("LTH-SOPR", "unverified", "free",
+         "⟪本站 2026-11 實測：長期持有者供給在 2013、2021、2025 頂部前是增加的，只有 2017 頂部前大減，方向不一致；也分不出底部。轉折通常要幾個月後才看得出來，變化也受 155 天的分界影響。|Tested in November 2026: long-term holder supply rose before the 2013, 2021 and 2025 tops and fell sharply only before 2017 — the direction isn’t consistent, and it doesn’t separate bottoms either. Turns also show only months later, and the 155-day cutoff shapes the curve.⟫"),
+        ("LTH-SOPR", "rejected", "free",
          [("CheckOnChain", "https://charts.checkonchain.com/btconchain/realised/lthsopr_indicator/lthsopr_indicator_light.html")],
          "⟪長期持有者賣出時的獲利倍數。頂部附近大量獲利了結時明顯升高；熊市後段跌破 1（長期持有者認賠賣出）常接近底部。|The profit multiple at which long-term holders sell. It jumps when they take heavy profits near tops; dropping below 1 late in a bear market (long-term holders selling at a loss) has tended to come near bottoms.⟫",
-         "⟪我們用近 4 年的免費資料試算過，加入計分反而讓 2025 年頂部的訊號變差，所以未採用。|We tried it with about 4 years of free data; adding it made the 2025 top signal worse, so it was not adopted.⟫"),
+         "⟪本站 2026-11 用 2009 年起的完整歷史實測：頂部分不出中段高點（同一輪真頂部較高只有 1/3）；三次底部都低於 0.8、假底部都在 1.16 以上，分得開，但與 MVRV 相關 0.87，加入冷度後分辨力沒有變好，所以未採用。|Tested in November 2026 on full history since 2009: it can’t tell tops from mid-cycle highs (the real top was higher in only 1 of 3 cycles). All three bottoms were below 0.8 and false bottoms above 1.16, but it correlates 0.87 with MVRV and adding it to coldness didn’t improve separation, so it isn’t used.⟫"),
     ]),
-    ("⟪長週期估值|Long-cycle valuation⟫", "⟪計算需要完整的持幣時間分布，免費網站可以看圖，但沒有可公開使用的資料。|They need the full coin-age distribution: free sites show the charts, but the data cannot be republished.⟫", [
-        ("Reserve Risk", "unverified", "free",
-         [("Look Into Bitcoin", "https://www.lookintobitcoin.com/charts/reserve-risk/")],
+    ("⟪長週期估值|Long-cycle valuation⟫", "⟪計算需要完整的持幣時間分布。開源的 Bitview 現在有可公開使用的完整歷史：Reserve Risk 已實測、未採用；RHODL 尚未實測。|They need the full coin-age distribution. Open-source Bitview now has republishable full history: Reserve Risk has been tested and not adopted; RHODL hasn’t been tested yet.⟫", [
+        ("Reserve Risk", "rejected", "free",
+         [("Look Into Bitcoin", "https://www.lookintobitcoin.com/charts/reserve-risk/"), ("Bitview", "https://bitview.space")],
          "⟪價格相對長期持有者「不肯賣」的程度。數值低代表價格低、長期持有者信心高，歷史上多在週期低位；數值高接近週期頂部。|Price relative to how unwilling long-term holders are to sell. Low readings mean a low price with confident holders (historically early in the cycle); high readings have come near cycle tops.⟫",
-         "⟪頂部讀數逐輪下降，和本站的經典指標一樣不能用固定紅線。|Peak readings fall each cycle, so — like our classic indicators — a fixed red line doesn’t work.⟫"),
-        ("RHODL Ratio", "unverified", "free",
+         "⟪本站 2026-12 用 Bitview 完整歷史實測：頂部讀數逐輪下降，同一輪真頂部高於中段高點只有 2/3；底部分不開（2018 底部高於 2020-03 假底部）；與 AHR999 相關 0.89。|Tested in December 2026 on Bitview’s full history: peak readings fall each cycle and the real top beat the mid-cycle high in only 2 of 3 cycles; it doesn’t separate bottoms (the 2018 bottom read higher than the March 2020 false bottom); it correlates 0.89 with AHR999.⟫"),
+        ("RHODL Ratio", "untested", "free",
          [("Look Into Bitcoin", "https://www.lookintobitcoin.com/charts/rhodl-ratio/"),
           ("CheckOnChain", "https://charts.checkonchain.com/btconchain/supply/rhodl/rhodl_light.html")],
          "⟪比較 1 週內與 1–2 年的幣的實現價值。新資金大量湧入時升高，接近週期頂部。|Compares the realized value of coins moved within a week with coins held 1–2 years. It rises when new money floods in, near cycle tops.⟫",
@@ -556,16 +558,16 @@ def _refs() -> str:
                          f'<p>{how}</p><p class="ref-lim"><b>⟪限制|Caveat⟫</b>{limit}</p><div class="ref-links">{a}</div></div>')
         groups.append(f'<div class="ref-group"><h3>{title}</h3><p class="muted small">{note}</p><div class="ref-grid">{"".join(cards)}</div></div>')
     return (f'<div class="card refs" id="refs"><div class="card-head"><div><div class="eyebrow">EXTERNAL</div><h3>⟪外部參考：值得看、但不計分的數據|External references: worth a look, not scored⟫</h3></div></div>'
-            f'<p class="refs-intro">⟪這些數據沒有免費、可公開使用的完整歷史，所以本站不納入計分，也無法像其他指標一樣用過去的頂部與底部驗證。'
+            f'<p class="refs-intro">⟪這些數據本站不納入計分：有的已用完整歷史實測、沒有通過驗證；有的沒有可公開使用的完整歷史、無法驗證；有的還沒實測（每張卡都標出狀態）。'
             f'連結會另開原網站；說明由本站撰寫，與來源網站無關，也不轉載對方的圖表或數值。|'
-            f'These datasets have no free, republishable full history, so we don’t score them and can’t validate them against past tops and bottoms like our other indicators. '
+            f'We don’t score these: some were tested on full history and didn’t pass, some have no republishable full history to test, and some haven’t been tested yet (each card shows which). '
             f'Links open the original sites in a new tab; the notes are ours, unaffiliated with those sites, and we don’t reproduce their charts or figures.⟫</p>'
             f'{"".join(groups)}</div>')
 
 
-HOLDER_NOTE = ('<p class="holder-note">⟪<b>持有者行為</b>（長期／短期持有者的成本、盈虧、供給）沒有免費、可公開的完整歷史，所以不計分。'
+HOLDER_NOTE = ('<p class="holder-note">⟪<b>持有者行為</b>（長期／短期持有者的成本、盈虧、供給）已用完整歷史實測：分不出中段高點，或和 MVRV 重複，所以不計分。'
                '想看這類數據，可到 <a href="#mid/refs">中期狀態 › 外部參考</a>。|'
-               '<b>Holder behavior</b> (long- and short-term holders’ cost basis, profit/loss and supply) has no free, republishable full history, so it isn’t scored. '
+               '<b>Holder behavior</b> (long- and short-term holders’ cost basis, profit/loss and supply) was tested on full history: it can’t tell mid-cycle highs from tops, or it repeats MVRV, so it isn’t scored. '
                'For these charts, see <a href="#mid/refs">Market state › External references</a>.⟫</p>')
 
 WHY = {"st_down": "⟪週線 ST 轉空|Weekly ST down⟫", "st_up": "⟪週線 ST 轉多|Weekly ST up⟫",
@@ -1106,12 +1108,12 @@ def _bottom_cold(latest: dict, ind_meta: dict) -> str:
             pbe = ", ".join(f"{v:.2f}" for v in i["past_bottoms"].values())
             ind_meta[k] = {"label": _lab(k, i["label"]), "cat": "⟪冷度|Coldness⟫ · " + _grp(grp) + " · ⟪參考|reference⟫", "unit": "x",
                            "desc": _desc(k, i["description"]),
-                           "method": f"⟪只作參考，不計分。過去三次底部：{pb} 倍；目前 Delta Price ${i['delta_price']:,.0f}。|Reference only, not scored. Past three bottoms: {pbe}×; Delta Price now ${i['delta_price']:,.0f}.⟫",
+                           "method": f"⟪只作參考，不計分。過去三次底部：{pb} 倍；目前 {i['level_name']} ${i['level']:,.0f}。|Reference only, not scored. Past three bottoms: {pbe}×; {i['level_name']} now ${i['level']:,.0f}.⟫",
                            "value": _fmt(i["value"], "x"), "score": None, "band": "cool-t", "asOf": latest["price_date"], "stale": False, "hasScore": False}
             cards.append(
                 f'<button class="ind ref" data-k="{k}" aria-label="{_lab(k, i["label"])} ⟪詳情|details⟫">'
                 f'<span class="ind-top"><span class="ind-name">{_lab(k, i["label"])}</span><span class="ref-tag">⟪參考|Ref⟫</span></span>'
-                f'<span class="ind-mid"><span class="ind-val">{_fmt(i["value"], "x")}</span><span class="ref-dp">${i["delta_price"]:,.0f}</span></span>'
+                f'<span class="ind-mid"><span class="ind-val">{_fmt(i["value"], "x")}</span><span class="ref-dp">{i["level_name"]} ${i["level"]:,.0f}</span></span>'
                 f'<span class="ref-note">⟪過去底部 {pb} 倍・不計分|past bottoms {pbe}× · not scored⟫</span>'
                 f'<span class="ind-foot">⟪參考指標|Reference⟫<span class="more">⟪詳情|Details⟫ ›</span></span></button>')
         out.append(f"""
@@ -2001,7 +2003,7 @@ main.wrap{padding-top:var(--hdr,96px)}
 .ref-tags{display:flex;flex-wrap:wrap;gap:4px}
 .ref-tags i{font-style:normal;font-size:12px;line-height:1;padding:5px 8px;border-radius:999px;border:1px solid var(--line2);color:var(--mut);white-space:nowrap}
 .ref-tags .rs-rejected{color:var(--top-c);border-color:color-mix(in srgb,var(--top-c) 40%,transparent)}
-.ref-tags .rs-unverified{color:var(--warm);border-color:color-mix(in srgb,var(--warm) 40%,transparent)}
+.ref-tags .rs-unverified,.ref-tags .rs-untested{color:var(--warm);border-color:color-mix(in srgb,var(--warm) 40%,transparent)}
 .ref-tags .ra-paid{background:var(--line)}
 .ref p{margin:0;font-size:13.5px;line-height:1.65;color:var(--fg)}
 .ref .ref-lim{color:var(--mut)}.ref-lim b{font-weight:600;color:var(--fg);margin-right:6px}
