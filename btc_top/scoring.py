@@ -310,9 +310,11 @@ def compute_timing(index: pd.DatetimeIndex, price: pd.Series, tops):
     for seg_k, seg in price.reindex(index).groupby(k):
         if seg_k < 0:
             continue
+        has_px = seg.notna()
         seg = seg.ffill()
         run_min = seg.cummin()
-        is_new = seg <= run_min
+        # 只有真的有收盤價的日子才能成為新低（今天價格未出、用前值補上時，不可把今天誤認為低點日）
+        is_new = (seg <= run_min) & has_px
         low_date[seg.index] = pd.Series(seg.index.where(is_new), index=seg.index).ffill()
     days_low = (days - low_date).dt.days
 

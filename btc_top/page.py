@@ -661,10 +661,11 @@ def _scn_status(c: dict) -> str:
         drift = "⟪、|, ⟫".join(f"{SCN_ZH[k]} {_spct(sf[k])}" for k in ("conservative", "base", "optimistic"))
         ev = h.get("last_event")
         if ev:
-            why = {"low": f"⟪本輪低點更新為 {ev['detail']}（${ev['low_price']:,.0f}）|the cycle low moved to {ev['detail']} (${ev['low_price']:,.0f})⟫",
-                   "top_date": f"⟪預估頂部日改為 {ev['detail']}|the projected top date moved to {ev['detail']}⟫",
-                   "drift": f"⟪實現價格或冪律趨勢累積變動超過 {round(h['change_pct'] * 100)}%|realized price or the power-law trend drifted more than {round(h['change_pct'] * 100)}%⟫"}[ev["reason"]]
-            last = f"⟪上次明顯變動：{ev['date']}，{why}。|Last notable change: {ev['date']} — {why}.⟫"
+            pct = round(h["change_pct"] * 100)
+            why_zh, why_en = {"low": (f"本輪低點更新為 {ev['detail']}（${ev['low_price']:,.0f}）", f"the cycle low moved to {ev['detail']} (${ev['low_price']:,.0f})"),
+                              "top_date": (f"預估頂部日改為 {ev['detail']}", f"the projected top date moved to {ev['detail']}"),
+                              "drift": (f"實現價格或冪律趨勢累積變動超過 {pct}%", f"realized price or the power-law trend drifted more than {pct}%")}[ev["reason"]]
+            last = f"⟪上次明顯變動：{ev['date']}，{why_zh}。|Last notable change: {ev['date']} — {why_en}.⟫"
         else:
             last = (f"⟪定案以來沒有明顯變動（任一頂部估計累積變動 ≥ {round(h['change_pct'] * 100)}% 或本輪低點、頂部日改變才算）。|"
                     f"No notable change since the snapshot (counted when any top estimate drifts ≥ {round(h['change_pct'] * 100)}% or the cycle low or top date changes).⟫")
@@ -969,6 +970,12 @@ def _hero(mode: str, latest: dict, ncat: int) -> str:
         level = BOTTOM_LEVEL_TEXT[b["level"]]
         lede = (f"⟪冷度 × 底部時機。本輪低點|Coldness × bottom timing. Is this cycle's low⟫ ${ct['current_low']['price']:,.0f} "
                 f"⟪是否就是週期底部？判定日|the cycle bottom? Verdict on⟫ <b>{ct['decisive_date']}</b>")
+        if ct.get("status") == "failed":
+            hp = ct.get("hypothesis") or {}
+            lede = (f"⟪冷度 × 底部時機。原本的候選低點 ${hp.get('candidate_low_price', 0):,.0f}（{hp.get('candidate_low_date', '')}）已於 {ct.get('broken_date')} 被跌破，"
+                    f"「本輪低點即週期底部」的假說不成立；目前新低 ${ct['current_low']['price']:,.0f}（{ct['current_low']['date']}）。|"
+                    f"Coldness × bottom timing. The candidate low of ${hp.get('candidate_low_price', 0):,.0f} ({hp.get('candidate_low_date', '')}) broke on {ct.get('broken_date')}, "
+                    f"so the “this low is the cycle bottom” hypothesis failed; the new low is ${ct['current_low']['price']:,.0f} ({ct['current_low']['date']}).⟫")
         cl = ct["current_low"]
         if b["level"] == "none" and (cl.get("bottom_signal_max_cycle") or 0) >= BOTTOM_WINDOW and cl.get("bottom_signal_first_zone"):
             # 現在沒觸發，但本輪已觸發過（策略頁的買回就是那時發生），避免首屏與策略頁看起來矛盾
